@@ -1,0 +1,21 @@
+__pycache__/
+*.py[cod]
+.venv/
+.ipynb_checkpoints/
+/docs/
+.env
+
+# data
+storage/
+*.faiss
+*.pkl
+
+# mkdocs
+site/
+
+*.log
+.DS_Store
+Thumbs.db
+
+# generated data / model caches
+api/data/storage/

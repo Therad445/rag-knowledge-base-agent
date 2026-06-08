@@ -1,0 +1,84 @@
+services:
+  docs:
+    image: squidfunk/mkdocs-material:9
+    working_dir: /site
+    volumes:
+      - ./api/data/docs:/site/docs
+      - ./mkdocs.yml:/site/mkdocs.yml
+    ports:
+      - "${PORT_DOCS}:8000"
+    command: ["serve", "-a", "0.0.0.0:8000"]
+
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - ollama:/root/.ollama
+
+  api:
+    build: ./api
+    depends_on:
+      - ollama
+    environment:
+      # Пути
+      DOCS_PATH: /data/docs
+      INDEX_DIR: /data/storage/faiss
+      HF_HOME: /data/storage/hf
+      DOCS_WEB_URL: http://${SERVER_HOST}:${PORT_DOCS}
+
+      # Локальные эмбеддинги (fallback)
+      EMB_MODEL: ai-forever/sbert_large_nlu_ru
+
+      # Внешние эмбеддинги
+      EXTERNAL_EMB_URL: https://ai.api.cloud.yandex.net/v1
+      EXTERNAL_EMB_MODEL: emb://${YC_FOLDER_ID}/text-search-doc/latest
+      EXTERNAL_EMB_API_KEY: ${YANDEX_API_KEY}
+
+      # Локальная LLM
+      LOCAL_BASE_URL: http://ollama:11434/v1
+      LOCAL_MODEL: gemma3:12b-it-q4_K_M
+
+      # Внешняя LLM
+      EXTERNAL_BASE_URL: https://ai.api.cloud.yandex.net/v1
+      EXTERNAL_API_KEY: ${YANDEX_API_KEY}
+      EXTERNAL_MODEL: gpt://${YC_FOLDER_ID}/yandexgpt-lite/latest
+
+      # ID моделей в API
+      YC_FOLDER_ID: ${YC_FOLDER_ID}
+      MODEL_EXTERNAL_ID: RAG91-Yandex
+      MODEL_OLLAMA_ID: RAG91
+
+      # Параметры RAG
+      CHUNK_SIZE: "900"
+      CHUNK_OVERLAP: "150"
+      K: "6"
+      PROMPT: "Ты помощник по внутренней документации.\nОтвечай ТОЛЬКО на основе предоставленных фрагментов источников.\nЕсли ответа нет в источниках — прямо скажи об этом.\nНе придумывай информацию."
+    volumes:
+      - ./api/data/docs:/data/docs:ro
+      - ./api/data/storage:/data/storage
+    ports:
+      - "${PORT_API}:8001"
+
+  chat:
+    image: ghcr.io/open-webui/open-webui:main
+    depends_on:
+      - api
+    environment:
+      - WEBUI_AUTH=false
+      - ENABLE_OLLAMA_API=false
+      - ENABLE_OPENAI_API=true
+      - OPENAI_API_BASE_URL=http://api:8001/v1
+      - OPENAI_API_KEY=not-needed
+      - OFFLINE_MODE=true
+      - HF_HUB_OFFLINE=1
+      - RAG_EMBEDDING_MODEL_AUTO_UPDATE=false
+      - RAG_RERANKING_MODEL_AUTO_UPDATE=false
+      - WHISPER_MODEL_AUTO_UPDATE=false
+      - BYPASS_EMBEDDING_AND_RETRIEVAL=true
+    volumes:
+      - open-webui:/app/backend/data
+    ports:
+      - "${PORT_CHAT}:8080"
+
+volumes:
+  ollama:
+  open-webui:
